@@ -4707,10 +4707,19 @@ window.__SG_PHOTO_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     try { sessionStorage.setItem("sg-room", room); } catch (e) {}
   }
 
+  /* QR 을 찍은 사람에게 보여 줄 페이지. 같은 폴더에 함께 올려 두어야 합니다.
+     (엘리베이터 안 모니터가 아니라, 폰에 맞춘 "구조 현황" 화면입니다) */
+  var MOBILE_PAGE = "mobile.html";
+
   var online = location.protocol === "http:" || location.protocol === "https:";
+  var dir = location.pathname.replace(/[^/]*$/, "");
   window.__SG_ROOM = room;
   window.__SG_IS_VIEWER = IS_VIEWER;
   window.__SG_JOIN_URL = online
+    ? location.origin + dir + MOBILE_PAGE + "?room=" + room
+    : null;
+  /* 같은 PC 에서 창 두 개로 볼 때 쓰는 주소(엘리베이터 모니터 화면) */
+  window.__SG_MONITOR_URL = online
     ? location.origin + location.pathname + "?view=monitor&room=" + room
     : null;
 
@@ -4916,7 +4925,8 @@ window.__SG_PHOTO_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
 
   /* ── 발표자: 상태 내보내기 ─────────────────────────────────────── */
   var FIELDS = ["runId", "phase", "mode", "stage", "floor", "dir", "eta", "travelLeft",
-                "stalled", "progress", "speed", "log", "delayCount", "lang", "channel", "call"];
+                "stalled", "progress", "speed", "log", "delayCount", "lang", "channel", "call",
+                "clock"];
   var latest = null;
   var lastJson = "";
 
@@ -4968,7 +4978,7 @@ window.__SG_PHOTO_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
 
   /* ── 같은 PC 에서 창 두 개로 보기 (M 키) ──────────────────────── */
   window.__SG_OPEN_MONITOR = function () {
-    var target = window.__SG_JOIN_URL || null;
+    var target = window.__SG_MONITOR_URL || null;
     var w = null;
     try {
       w = window.open(target || encodeURI("ONE조_모니터화면_v8.html"), "sg-monitor");
@@ -6360,6 +6370,8 @@ function useSimulation() {
   return {
     runId,
     phase,
+    /* 모바일 구조현황 화면이 단계별 진행률을 정확히 계산하는 데 씁니다. */
+    clock,
     mode,
     startMode,
     stage,
