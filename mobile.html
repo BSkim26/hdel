@@ -2715,12 +2715,12 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   }
   paintIdle(true);        // 첫 상태를 받기 전에는 갇힘 화면을 감춰 둡니다
 
-  /* ── 담당 기사가 정해지기 전에는 도착 시간을 못 박지 않습니다 ────
-     감지·접수 단계에서는 아직 어느 기사가 어디서 오는지 모르니
-     남은 시간을 숫자로 보여 주면 틀린 약속이 됩니다.
-     기사가 배정되는 순간부터 실제 시간과 진행 링을 보여 줍니다. */
+  /* ── 기사가 실제로 출발하기 전에는 도착 시간을 못 박지 않습니다 ──
+     감지·접수·배정 단계에서는 아직 기사가 어디서 얼마나 걸려 오는지
+     모르니, 남은 시간을 숫자로 보여 주면 틀린 약속이 됩니다.
+     기사 이동이 시작되는 순간부터 실제 시간과 진행 링을 보여 줍니다. */
   var ESTIMATING = { ko: "예측 중", en: "Estimating", ja: "予測中", zh: "预测中" };
-  var PENDING_PHASES = { detect: 1, reported: 1 };
+  var PENDING_PHASES = { detect: 1, reported: 1, assigned: 1 };
 
   var RING_LEN = 282.7;   // 원본 화면의 진행 링 둘레
 
