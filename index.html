@@ -5053,7 +5053,8 @@ const React = _reactNs.default || _reactNs;
 const { useCallback, useEffect, useMemo, useRef, useState } = _reactNs;
 const { createRoot } = _domNs;
 const { Canvas, useFrame, useThree } = _fiber;
-const { OrbitControls, Html, Environment, Lightformer, MeshReflectorMaterial } = _drei;
+/* MeshReflectorMaterial 은 더 이상 쓰지 않습니다(바닥 반사 제거). 번들에는 남아 있습니다. */
+const { OrbitControls, Html, Environment, Lightformer } = _drei;
 const THREE = _three;
 const {
   Wind,
@@ -5116,24 +5117,14 @@ const PANEL = { W: 560, H: 350 };
 const DISPLAY_SCALE = 0.02;
 const INDICATOR_SCALE = 0.0475;
 /* ─────────────────────────────────────────────────────────────────────────
-   그래픽 품질 단계
-   - 이 화면에서 제일 비싼 것은 (1) 바닥 반사 (2) 픽셀 배율 (3) 그림자 입니다.
-     셋 다 "한 프레임에 장면을 몇 번 더 그리느냐" 로 값이 붙습니다.
-   - **가벼움으로 시작합니다.** 브라우저가 그래픽카드 성능을 알려 주지 않아서
-     기기를 보고 고르는 건 어차피 찍는 것이고, 발표 중에 끊기는 쪽이 더 나쁩니다.
-   - 더 좋게 보고 싶으면 Q 키로 올리거나 주소에 ?q=high / ?q=mid 를 붙입니다.
+   그래픽 품질 — 가벼움 하나로 고정입니다. 고르는 기능은 없습니다.
+   이 화면에서 제일 비쌌던 셋은 모두 "한 프레임에 장면을 몇 번 더 그리느냐" 였습니다.
+     · 바닥 반사   → 안 씁니다 (반사는 장면을 통째로 한 번 더 그립니다)
+     · 그림자      → 안 씁니다 (그림자 맵도 장면을 한 번 더 그립니다)
+     · 픽셀 배율   → 아래 DPR 로 잘라 둡니다
+   되살리고 싶으면 _빌드도구/README.md 의 "그래픽 품질" 을 보세요.
    ───────────────────────────────────────────────────────────────────────── */
-const QUALITY = {
-  /* dpr 은 [최소, 최대] 입니다. 화면의 실제 배율을 이 사이로 자릅니다. */
-  high: { dpr: [1, 1.5], reflect: 256, blur: [200, 70], shadowEvery: 2, hudBlur: true },
-  mid: { dpr: [1, 1.25], reflect: 128, blur: [120, 40], shadowEvery: 3, hudBlur: false },
-  low: { dpr: [0.8, 1], reflect: 0, blur: [0, 0], shadowEvery: 0, hudBlur: false }
-};
-const QUALITY_ORDER = ["high", "mid", "low"];
-const START_TIER = (() => {
-  const forced = typeof location !== "undefined" && new URLSearchParams(location.search).get("q");
-  return QUALITY[forced] ? forced : "low";
-})();
+const DPR = [0.8, 1];
 const NORMAL_MS = 1e4;
 const BLACKOUT_MS = 2400;
 const START_FLOOR = 3;
@@ -7821,63 +7812,18 @@ function CameraRig({ phase, focused, controlsRef }) {
   });
   return null;
 }
-/* ─────────────────────────────────────────────────────────────────────────
-   바닥
-   반사 바닥(MeshReflectorMaterial)은 매 프레임 장면을 한 번 더 그린 뒤 그 결과를
-   여러 번 흐리게 만듭니다. 이 화면에서 제일 비싼 물건이라 해상도·흐림을 줄이고,
-   저사양에서는 반사 대신 광택만 있는 보통 바닥으로 바꿉니다.
-   ───────────────────────────────────────────────────────────────────────── */
-const Floor = React.memo(function Floor({ speckle, tier }) {
-  const q = QUALITY[tier];
-  return /* @__PURE__ */ jsxs("mesh", { rotation: [-Math.PI / 2, 0, 0], receiveShadow: true, children: [
+/* 바닥. 반사(MeshReflectorMaterial)는 매 프레임 장면을 통째로 한 번 더 그린 뒤
+   그 결과를 여러 번 흐리게 만드는 물건이라 쓰지 않습니다. 광택만 남겼습니다. */
+const Floor = React.memo(function Floor({ speckle }) {
+  return /* @__PURE__ */ jsxs("mesh", { rotation: [-Math.PI / 2, 0, 0], children: [
     /* @__PURE__ */ jsx("planeGeometry", { args: [CAR.W, CAR.D] }),
-    q.reflect > 0 ? /* @__PURE__ */ jsx(
-      MeshReflectorMaterial,
-      {
-        resolution: q.reflect,
-        blur: q.blur,
-        mixBlur: 0.9,
-        mixStrength: 7,
-        depthScale: 0.9,
-        minDepthThreshold: 0.5,
-        metalness: 0.65,
-        roughness: 0.85,
-        color: "#15191c",
-        map: speckle
-      }
-    ) : /* @__PURE__ */ jsx(
+    /* @__PURE__ */ jsx(
       "meshStandardMaterial",
       { color: "#191d21", metalness: 0.55, roughness: 0.5, map: speckle }
     )
   ] });
 });
-/* ─────────────────────────────────────────────────────────────────────────
-   프레임 관리자
-   1) 그림자 맵을 매 프레임이 아니라 N 프레임에 한 번만 다시 그립니다.
-      장면의 대부분(벽·손잡이·패널)이 안 움직이므로 눈에 띄지 않습니다.
-   2) 실제 프레임 시간을 재서 계속 느리면 품질 단계를 한 칸 내립니다.
-      한 번 내리면 2초는 다시 재지 않습니다(내린 효과가 나타날 시간).
-   ───────────────────────────────────────────────────────────────────────── */
-/* 그림자 맵을 매 프레임이 아니라 N 프레임에 한 번만 다시 그립니다.
-   장면의 대부분(벽·손잡이·패널)이 안 움직이므로 눈에 띄지 않습니다.
-   가벼움 단계에서는 그림자 자체를 끕니다. */
-function ShadowScheduler({ tier }) {
-  const { gl } = useThree();
-  const frames = useRef(0);
-  const every = QUALITY[tier].shadowEvery;
-  useEffect(() => {
-    gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.enabled = every > 0;
-    gl.shadowMap.needsUpdate = every > 0;
-  }, [gl, every]);
-  useFrame(() => {
-    if (every === 0) return;
-    frames.current += 1;
-    gl.shadowMap.needsUpdate = frames.current % every === 0;
-  });
-  return null;
-}
-function Scene({ sim, focused, tier, onFocusRequest }) {
+function Scene({ sim, focused, onFocusRequest }) {
   const controlsRef = useRef();
   const panelMode = sim.phase === "standby" ? "report" : sim.call !== "idle" ? "oncall" : sim.phase === "rescue" || sim.phase === "arrival" ? "call" : "idle";
   const onPanelPress = useCallback(() => {
@@ -7901,17 +7847,16 @@ function Scene({ sim, focused, tier, onFocusRequest }) {
       /* @__PURE__ */ jsx(Lightformer, { form: "rect", intensity: 2.2, color: "#FFC46B", scale: [0.5, 0.5, 1], position: [0, 2.25, -0.1], rotation: [Math.PI / 2, 0, 0] }),
       /* @__PURE__ */ jsx(Lightformer, { form: "rect", intensity: 1.1, color: "#7fc9ff", scale: [1.1, 0.7, 1], position: [0, 1.5, -1] })
     ] }),
-    /* @__PURE__ */ jsx(Floor, { speckle, tier }),
+    /* @__PURE__ */ jsx(Floor, { speckle }),
     /* @__PURE__ */ jsx(SteelWall, { position: [0, CAR.H / 2, -CAR.D / 2], rotation: [0, 0, 0], width: CAR.W, height: CAR.H, textures: steel }),
     /* @__PURE__ */ jsx(GlassWall, {}),
     /* @__PURE__ */ jsx(SteelWall, { position: [CAR.W / 2, CAR.H / 2, 0], rotation: [0, -Math.PI / 2, 0], width: CAR.D, height: CAR.H, textures: steel }),
     /* @__PURE__ */ jsx(PanelSet, { side: "right", textures: steel }),
     /* @__PURE__ */ jsx(Handrail, { side: "left" }),
     /* @__PURE__ */ jsx(Handrail, { side: "right" })
-  ] }), [steel, speckle, tier]);
+  ] }), [steel, speckle]);
   return /* @__PURE__ */ jsxs(Fragment, { children: [
     /* @__PURE__ */ jsx("color", { attach: "background", args: ["#05070a"] }),
-    /* @__PURE__ */ jsx(ShadowScheduler, { tier }),
     /* @__PURE__ */ jsx(Lighting, { phase: sim.phase, flickerRef }),
     shell,
     /* @__PURE__ */ jsx(Ceiling, { speckle, phase: sim.phase, flickerRef }),
@@ -9121,14 +9066,15 @@ const CSS = `
   .sg-breathe-body, .sg-run, .sg-ticker { animation: none !important; }
 }
 
-/* ── 가벼운 모드 ─────────────────────────────────────────────────
-   유리 느낌(backdrop-filter)은 아래 3D 화면이 매 프레임 바뀌기 때문에
-   브라우저가 프레임마다 그 뒤를 다시 읽어 흐리게 만듭니다. 배경색이
-   이미 반쯤 불투명해서 흐림만 빼도 모양은 거의 그대로입니다.
+/* ── 유리 흐림 끄기 ───────────────────────────────────────────────
+   HUD 의 유리 느낌(backdrop-filter)은 아래 3D 화면이 매 프레임 바뀌기 때문에
+   브라우저가 프레임마다 그 뒤를 다시 읽어 흐리게 만듭니다. 배경색이 이미
+   반쯤 불투명해서 흐림만 빼도 모양은 거의 그대로입니다.
+   ⚠ 이 규칙은 위의 .sg-pick-card 보다 뒤에 있어야 이깁니다. 순서를 바꾸지 마세요.
    ───────────────────────────────────────────────────────────── */
-.sg-lite .backdrop-blur-md,
-.sg-lite .backdrop-blur-sm,
-.sg-lite .sg-pick-card {
+.backdrop-blur-md,
+.backdrop-blur-sm,
+.sg-pick-card {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -9817,11 +9763,6 @@ function App() {
   /* 폰이 아직 첫 상태를 못 받았으면 로컬 값으로 자리만 잡아 둡니다. */
   const sim = liveSim || localSim;
   const waiting = isViewer && !liveSim;
-  /* 그래픽 품질 단계. 가벼움으로 시작하고, Q 키나 ?q= 로만 바뀝니다. */
-  const [tier, setTier] = useState(START_TIER);
-  useEffect(() => {
-    document.documentElement.classList.toggle("sg-lite", !QUALITY[tier].hudBlur);
-  }, [tier]);
   const [view, setView] = useState(initialView);
   const [peek, setPeek] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -9879,11 +9820,6 @@ function App() {
         stopSpeaking();
         sim.reset();
       }
-      /* Q — 그래픽 품질을 한 단계씩 올립니다(가벼움 → 보통 → 높음 → 가벼움). */
-      if (e.key === "q" || e.key === "Q") {
-        const n = QUALITY_ORDER.length;
-        setTier((cur) => QUALITY_ORDER[(QUALITY_ORDER.indexOf(cur) - 1 + n) % n]);
-      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -9898,12 +9834,13 @@ function App() {
     view !== "monitor" && /* @__PURE__ */ jsx(
       Canvas,
       {
-        shadows: true,
-        /* 픽셀 배율은 품질 단계가 정합니다. 2 로 두면 4K 화면에서 그릴 픽셀이 4배가 됩니다. */
-        dpr: QUALITY[tier].dpr,
+        /* 그림자를 쓰지 않습니다. 그림자 맵은 한 프레임에 장면을 한 번 더 그리는 일입니다. */
+        shadows: false,
+        /* 2 로 두면 4K 화면에서 그릴 픽셀이 4배가 됩니다. */
+        dpr: DPR,
         gl: {
-          /* 저사양에서는 MSAA 를 끕니다. 픽셀 배율이 1 이라 계단이 조금 보이지만 훨씬 부드럽습니다. */
-          antialias: tier !== "low",
+          /* MSAA 도 끕니다. 계단이 조금 보이지만 훨씬 부드럽습니다. */
+          antialias: false,
           powerPreference: "high-performance",
           stencil: false,
           depth: true
@@ -9912,12 +9849,9 @@ function App() {
         onCreated: ({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.45;
-          /* 그림자 맵을 매 프레임 다시 그리지 않습니다. ShadowScheduler 가 몇 프레임에 한 번만 갱신합니다. */
-          gl.shadowMap.autoUpdate = false;
-          gl.shadowMap.needsUpdate = true;
           dismissBootOverlay();
         },
-        children: /* @__PURE__ */ jsx(Scene, { sim, focused, tier, onFocusRequest: () => setFocused(true) })
+        children: /* @__PURE__ */ jsx(Scene, { sim, focused, onFocusRequest: () => setFocused(true) })
       }
     ),
     sim.phase === "arrival" && /* @__PURE__ */ jsx("div", { className: "sg-flash pointer-events-none absolute inset-0 bg-white" }, "flash"),
