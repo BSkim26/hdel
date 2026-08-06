@@ -5115,6 +5115,34 @@ const DOOR_LEAF = DOOR.OPEN_W / 2;
 const PANEL = { W: 560, H: 350 };
 const DISPLAY_SCALE = 0.02;
 const INDICATOR_SCALE = 0.0475;
+/* ─────────────────────────────────────────────────────────────────────────
+   그래픽 품질 단계
+   - 이 화면에서 제일 비싼 것은 (1) 바닥 반사 (2) 픽셀 배율 (3) 그림자 입니다.
+     셋 다 "한 프레임에 장면을 몇 번 더 그리느냐" 로 값이 붙습니다.
+   - 기기 성능을 미리 보고 시작 단계를 고른 뒤, 실제 프레임을 재서 느리면
+     자동으로 한 단계 내립니다(PerfGovernor).
+   - 주소에 ?q=low / ?q=high 를 붙이면 자동 판정을 무시하고 고정합니다.
+   ───────────────────────────────────────────────────────────────────────── */
+const QUALITY = {
+  /* dpr 은 [최소, 최대] 입니다. 화면의 실제 배율을 이 사이로 자릅니다. */
+  high: { dpr: [1, 1.5], reflect: 256, blur: [200, 70], shadowEvery: 2, hudBlur: true },
+  mid: { dpr: [1, 1.25], reflect: 128, blur: [120, 40], shadowEvery: 3, hudBlur: false },
+  low: { dpr: [0.8, 1], reflect: 0, blur: [0, 0], shadowEvery: 0, hudBlur: false }
+};
+const QUALITY_ORDER = ["high", "mid", "low"];
+function detectTier() {
+  if (typeof navigator === "undefined") return "mid";
+  const forced = new URLSearchParams(location.search).get("q");
+  if (QUALITY[forced]) return forced;
+  /* CPU 개수로는 그래픽카드 성능을 알 수 없습니다(브라우저가 알려 주지 않습니다).
+     그래서 "보통"으로 시작하고, 실제로 여유가 있으면 PerfGovernor 가 올려 줍니다. */
+  const cores = navigator.hardwareConcurrency || 8;
+  const touch = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (touch || cores <= 4) return "low";
+  return "mid";
+}
+const START_TIER = detectTier();
+const TIER_LOCKED = QUALITY[new URLSearchParams(typeof location !== "undefined" ? location.search : "").get("q")] != null;
 const NORMAL_MS = 1e4;
 const BLACKOUT_MS = 2400;
 const START_FLOOR = 3;
@@ -7124,11 +7152,28 @@ function OutsideView({ phase, dir = 1 }) {
         z: -18 + Math.random() * 36,
         w: 2 + Math.random() * 4,
         h: 6 + Math.random() * 22,
-        shade: 0.45 + (far - 12) / 40
+        /* 색은 한 번만 만들어 둡니다. 그리기마다 새로 만들면 재질이 매번 갱신됩니다. */
+        color: new THREE.Color(0.42, 0.5, 0.58).lerp(
+          new THREE.Color(0.78, 0.84, 0.88),
+          0.45 + (far - 12) / 40
+        )
       };
     }),
     []
   );
+  /* 층 슬래브 16 벌은 모양·재질이 모두 같습니다. 하나만 만들어 돌려 씁니다. */
+  const slabParts = useMemo(
+    () => ({
+      beam: new THREE.BoxGeometry(1.5, 0.42, 3.6),
+      lip: new THREE.PlaneGeometry(3.6, 0.12),
+      beamMat: new THREE.MeshBasicMaterial({ color: "#5B646C", toneMapped: false }),
+      lipMat: new THREE.MeshBasicMaterial({ color: "#FFD9A0", toneMapped: false })
+    }),
+    []
+  );
+  useEffect(() => () => {
+    Object.values(slabParts).forEach((o) => o.dispose());
+  }, [slabParts]);
   useFrame((_, delta) => {
     const m = motion.current;
     const target = phase === "normal" ? CLIMB_SPEED * (dir < 0 ? -1 : 1) : 0;
@@ -7138,20 +7183,15 @@ function OutsideView({ phase, dir = 1 }) {
     if (slabsRef.current) slabsRef.current.position.y = -(m.y % SLAB_GAP);
     facade.offset.y = m.y * 0.4 / (48 / 14);
   });
-  return /* @__PURE__ */ jsxs("group", { children: [
+  /* 바깥 풍경은 움직임을 ref 로만 주므로 화면 상태가 바뀌어도 다시 만들 필요가 없습니다. */
+  return useMemo(() => /* @__PURE__ */ jsxs("group", { children: [
     /* @__PURE__ */ jsxs("mesh", { position: [-42, 8, 0], rotation: [0, Math.PI / 2, 0], children: [
       /* @__PURE__ */ jsx("planeGeometry", { args: [130, 80] }),
       /* @__PURE__ */ jsx("meshBasicMaterial", { map: sky, toneMapped: false })
     ] }),
     skyline.map((b) => /* @__PURE__ */ jsxs("mesh", { position: [b.x, b.h / 2 - 4, b.z], children: [
       /* @__PURE__ */ jsx("boxGeometry", { args: [b.w * 0.6, b.h, b.w] }),
-      /* @__PURE__ */ jsx(
-        "meshBasicMaterial",
-        {
-          color: new THREE.Color(0.42, 0.5, 0.58).lerp(new THREE.Color(0.78, 0.84, 0.88), b.shade),
-          toneMapped: false
-        }
-      )
+      /* @__PURE__ */ jsx("meshBasicMaterial", { color: b.color, toneMapped: false })
     ] }, b.key)),
     /* @__PURE__ */ jsxs("mesh", { position: [-7.5, 6, 0], rotation: [0, Math.PI / 2, 0], children: [
       /* @__PURE__ */ jsx("planeGeometry", { args: [26, 48] }),
@@ -7160,21 +7200,20 @@ function OutsideView({ phase, dir = 1 }) {
     /* @__PURE__ */ jsx("group", { ref: slabsRef, children: Array.from({ length: 16 }).map((_, i) => {
       const y = i * SLAB_GAP - 12;
       return /* @__PURE__ */ jsxs("group", { position: [0, y, 0], children: [
-        /* @__PURE__ */ jsxs("mesh", { position: [-2, 0, 0], children: [
-          /* @__PURE__ */ jsx("boxGeometry", { args: [1.5, 0.42, 3.6] }),
-          /* @__PURE__ */ jsx("meshBasicMaterial", { color: "#5B646C", toneMapped: false })
-        ] }),
-        /* @__PURE__ */ jsxs("mesh", { position: [-1.32, 0.05, 0], rotation: [0, Math.PI / 2, 0], children: [
-          /* @__PURE__ */ jsx("planeGeometry", { args: [3.6, 0.12] }),
-          /* @__PURE__ */ jsx("meshBasicMaterial", { color: "#FFD9A0", toneMapped: false })
-        ] })
+        /* @__PURE__ */ jsx("mesh", { position: [-2, 0, 0], geometry: slabParts.beam, material: slabParts.beamMat }),
+        /* @__PURE__ */ jsx("mesh", {
+          position: [-1.32, 0.05, 0],
+          rotation: [0, Math.PI / 2, 0],
+          geometry: slabParts.lip,
+          material: slabParts.lipMat
+        })
       ] }, i);
     }) }),
     [-1.55, 1.55].map((z) => /* @__PURE__ */ jsxs("mesh", { position: [-1.45, 8, z], children: [
       /* @__PURE__ */ jsx("boxGeometry", { args: [0.16, 60, 0.16] }),
       /* @__PURE__ */ jsx("meshBasicMaterial", { color: "#49525A", toneMapped: false })
     ] }, z))
-  ] });
+  ] }), [sky, facade, skyline, slabParts]);
 }
 function Technician({ position, rotation = 0, wave = false, vest = "#00AB4F", helmet = "#F1F4F3" }) {
   const armRef = useRef();
@@ -7373,8 +7412,10 @@ function Doors({ textures, phase, floor, dir }) {
         intensity: 0,
         distance: 5,
         decay: 1.6,
-        color: "#FFEFD8",
-        castShadow: true
+        color: "#FFEFD8"
+        /* castShadow 를 쓰지 않습니다. 점광원 그림자는 큐브맵이라 한 프레임에
+           장면을 여섯 번 더 그립니다. 문이 열릴 때만 켜지는 보조광이라
+           그림자를 빼도 눈에 띄지 않는데, 값은 화면 전체에서 제일 비쌌습니다. */
       }
     ),
     /* @__PURE__ */ jsxs("mesh", { ref: shaftRef, position: [0, 4e-3, 0.2], rotation: [-Math.PI / 2, 0, 0], children: [
@@ -7789,7 +7830,90 @@ function CameraRig({ phase, focused, controlsRef }) {
   });
   return null;
 }
-function Scene({ sim, focused, onFocusRequest }) {
+/* ─────────────────────────────────────────────────────────────────────────
+   바닥
+   반사 바닥(MeshReflectorMaterial)은 매 프레임 장면을 한 번 더 그린 뒤 그 결과를
+   여러 번 흐리게 만듭니다. 이 화면에서 제일 비싼 물건이라 해상도·흐림을 줄이고,
+   저사양에서는 반사 대신 광택만 있는 보통 바닥으로 바꿉니다.
+   ───────────────────────────────────────────────────────────────────────── */
+const Floor = React.memo(function Floor({ speckle, tier }) {
+  const q = QUALITY[tier];
+  return /* @__PURE__ */ jsxs("mesh", { rotation: [-Math.PI / 2, 0, 0], receiveShadow: true, children: [
+    /* @__PURE__ */ jsx("planeGeometry", { args: [CAR.W, CAR.D] }),
+    q.reflect > 0 ? /* @__PURE__ */ jsx(
+      MeshReflectorMaterial,
+      {
+        resolution: q.reflect,
+        blur: q.blur,
+        mixBlur: 0.9,
+        mixStrength: 7,
+        depthScale: 0.9,
+        minDepthThreshold: 0.5,
+        metalness: 0.65,
+        roughness: 0.85,
+        color: "#15191c",
+        map: speckle
+      }
+    ) : /* @__PURE__ */ jsx(
+      "meshStandardMaterial",
+      { color: "#191d21", metalness: 0.55, roughness: 0.5, map: speckle }
+    )
+  ] });
+});
+/* ─────────────────────────────────────────────────────────────────────────
+   프레임 관리자
+   1) 그림자 맵을 매 프레임이 아니라 N 프레임에 한 번만 다시 그립니다.
+      장면의 대부분(벽·손잡이·패널)이 안 움직이므로 눈에 띄지 않습니다.
+   2) 실제 프레임 시간을 재서 계속 느리면 품질 단계를 한 칸 내립니다.
+      한 번 내리면 2초는 다시 재지 않습니다(내린 효과가 나타날 시간).
+   ───────────────────────────────────────────────────────────────────────── */
+function PerfGovernor({ tier, onTierDrop, onTierRaise }) {
+  const { gl } = useThree();
+  const frames = useRef(0);
+  const slow = useRef(0);
+  const fast = useRef(0);
+  const cooldown = useRef(0);
+  const every = QUALITY[tier].shadowEvery;
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    /* 저사양에서는 그림자를 아예 끕니다. 그림자 맵은 장면을 한 번 더 그리는 일입니다. */
+    gl.shadowMap.enabled = every > 0;
+    gl.shadowMap.needsUpdate = every > 0;
+    /* 단계를 바꾼 직후 몇 프레임은 원래 튑니다. 그동안은 재지 않습니다. */
+    cooldown.current = performance.now() + 2500;
+    slow.current = 0;
+    fast.current = 0;
+  }, [gl, every]);
+  useFrame((_, delta) => {
+    if (every > 0) {
+      frames.current += 1;
+      gl.shadowMap.needsUpdate = frames.current % every === 0;
+    }
+    const now = performance.now();
+    if (now < cooldown.current) return;
+    /* 60fps 면 한 프레임이 0.0167 초입니다.
+       0.026 초(≈38fps)보다 느린 프레임이 계속되면 내리고,
+       0.0175 초(≈57fps) 안쪽으로 4 초쯤 안정되면 한 단계 올려 봅니다. */
+    if (delta > 0.026) {
+      slow.current += 1;
+      fast.current = 0;
+    } else if (delta < 0.0175) {
+      fast.current += 1;
+      slow.current = Math.max(0, slow.current - 1);
+    }
+    if (slow.current > 60) {
+      slow.current = 0;
+      cooldown.current = now + 3e3;
+      onTierDrop();
+    } else if (fast.current > 240) {
+      fast.current = 0;
+      cooldown.current = now + 3e3;
+      onTierRaise();
+    }
+  });
+  return null;
+}
+function Scene({ sim, focused, tier, onTierDrop, onTierRaise, onFocusRequest }) {
   const controlsRef = useRef();
   const panelMode = sim.phase === "standby" ? "report" : sim.call !== "idle" ? "oncall" : sim.phase === "rescue" || sim.phase === "arrival" ? "call" : "idle";
   const onPanelPress = useCallback(() => {
@@ -7805,40 +7929,29 @@ function Scene({ sim, focused, onFocusRequest }) {
   const steel = useMemo(() => makeBrushedSteel({}), []);
   const speckle = useMemo(() => makeSpeckle({}), []);
   const flickerRef = useRef(0.5);
-  return /* @__PURE__ */ jsxs(Fragment, { children: [
-    /* @__PURE__ */ jsx("color", { attach: "background", args: ["#05070a"] }),
-    /* @__PURE__ */ jsx(Lighting, { phase: sim.phase, flickerRef }),
+  /* ── 층수·시계처럼 1 초에 한 번씩 바뀌는 상태 때문에 안 움직이는 벽·손잡이까지
+        매번 다시 만들지 않도록, 고정된 부분은 따로 묶어 둡니다. ── */
+  const shell = useMemo(() => /* @__PURE__ */ jsxs(Fragment, { children: [
     /* @__PURE__ */ jsxs(Environment, { resolution: 64, frames: 1, children: [
       /* @__PURE__ */ jsx(Lightformer, { form: "rect", intensity: 6, color: "#eef6fa", scale: [1.4, 0.3, 1], position: [0, 2.3, 0.4], rotation: [Math.PI / 2, 0, 0] }),
       /* @__PURE__ */ jsx(Lightformer, { form: "rect", intensity: 2.2, color: "#FFC46B", scale: [0.5, 0.5, 1], position: [0, 2.25, -0.1], rotation: [Math.PI / 2, 0, 0] }),
       /* @__PURE__ */ jsx(Lightformer, { form: "rect", intensity: 1.1, color: "#7fc9ff", scale: [1.1, 0.7, 1], position: [0, 1.5, -1] })
     ] }),
-    /* @__PURE__ */ jsxs("mesh", { rotation: [-Math.PI / 2, 0, 0], receiveShadow: true, children: [
-      /* @__PURE__ */ jsx("planeGeometry", { args: [CAR.W, CAR.D] }),
-      /* @__PURE__ */ jsx(
-        MeshReflectorMaterial,
-        {
-          resolution: 512,
-          blur: [420, 120],
-          mixBlur: 0.9,
-          mixStrength: 7,
-          depthScale: 0.9,
-          minDepthThreshold: 0.5,
-          metalness: 0.65,
-          roughness: 0.85,
-          color: "#15191c",
-          map: speckle
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsx(Ceiling, { speckle, phase: sim.phase, flickerRef }),
+    /* @__PURE__ */ jsx(Floor, { speckle, tier }),
     /* @__PURE__ */ jsx(SteelWall, { position: [0, CAR.H / 2, -CAR.D / 2], rotation: [0, 0, 0], width: CAR.W, height: CAR.H, textures: steel }),
     /* @__PURE__ */ jsx(GlassWall, {}),
-    /* @__PURE__ */ jsx(OutsideView, { phase: sim.phase, dir: sim.dir }),
     /* @__PURE__ */ jsx(SteelWall, { position: [CAR.W / 2, CAR.H / 2, 0], rotation: [0, -Math.PI / 2, 0], width: CAR.D, height: CAR.H, textures: steel }),
     /* @__PURE__ */ jsx(PanelSet, { side: "right", textures: steel }),
     /* @__PURE__ */ jsx(Handrail, { side: "left" }),
-    /* @__PURE__ */ jsx(Handrail, { side: "right" }),
+    /* @__PURE__ */ jsx(Handrail, { side: "right" })
+  ] }), [steel, speckle, tier]);
+  return /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx("color", { attach: "background", args: ["#05070a"] }),
+    /* @__PURE__ */ jsx(PerfGovernor, { tier, onTierDrop, onTierRaise }),
+    /* @__PURE__ */ jsx(Lighting, { phase: sim.phase, flickerRef }),
+    shell,
+    /* @__PURE__ */ jsx(Ceiling, { speckle, phase: sim.phase, flickerRef }),
+    /* @__PURE__ */ jsx(OutsideView, { phase: sim.phase, dir: sim.dir }),
     /* @__PURE__ */ jsx(Doors, { textures: steel, phase: sim.phase, floor: sim.floor, dir: sim.dir }),
     /* @__PURE__ */ jsx(ControlPanel, { phase: sim.phase, mode: panelMode, onPress: onPanelPress }),
     /* @__PURE__ */ jsx(WideControlPanel, { phase: sim.phase, mode: panelMode, onPress: onPanelPress }),
@@ -9043,6 +9156,18 @@ const CSS = `
   .sg-float, .sg-float-2, .sg-glow, .sg-rise, .sg-pulse-btn,
   .sg-breathe-body, .sg-run, .sg-ticker { animation: none !important; }
 }
+
+/* ── 가벼운 모드 ─────────────────────────────────────────────────
+   유리 느낌(backdrop-filter)은 아래 3D 화면이 매 프레임 바뀌기 때문에
+   브라우저가 프레임마다 그 뒤를 다시 읽어 흐리게 만듭니다. 배경색이
+   이미 반쯤 불투명해서 흐림만 빼도 모양은 거의 그대로입니다.
+   ───────────────────────────────────────────────────────────── */
+.sg-lite .backdrop-blur-md,
+.sg-lite .backdrop-blur-sm,
+.sg-lite .sg-pick-card {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
 `;
 function dismissBootOverlay() {
   if (typeof document === "undefined") return;
@@ -9728,6 +9853,24 @@ function App() {
   /* 폰이 아직 첫 상태를 못 받았으면 로컬 값으로 자리만 잡아 둡니다. */
   const sim = liveSim || localSim;
   const waiting = isViewer && !liveSim;
+  /* 그래픽 품질 단계. 프레임이 모자라면 PerfGovernor 가 한 단계씩 내립니다. */
+  const [tier, setTier] = useState(START_TIER);
+  /* 주소로 지정했거나 Q 키로 직접 골랐으면 자동 조절이 손대지 않습니다. */
+  const tierPinned = useRef(TIER_LOCKED);
+  /* 한 번이라도 버거워서 내려간 기기는 다시 올리지 않습니다(오르내림 방지). */
+  const tierDropped = useRef(false);
+  const dropTier = useCallback(() => {
+    if (tierPinned.current) return;
+    tierDropped.current = true;
+    setTier((cur) => QUALITY_ORDER[Math.min(QUALITY_ORDER.indexOf(cur) + 1, QUALITY_ORDER.length - 1)]);
+  }, []);
+  const raiseTier = useCallback(() => {
+    if (tierPinned.current || tierDropped.current) return;
+    setTier((cur) => QUALITY_ORDER[Math.max(QUALITY_ORDER.indexOf(cur) - 1, 0)]);
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("sg-lite", !QUALITY[tier].hudBlur);
+  }, [tier]);
   const [view, setView] = useState(initialView);
   const [peek, setPeek] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -9785,6 +9928,11 @@ function App() {
         stopSpeaking();
         sim.reset();
       }
+      /* Q — 화면이 끊길 때 그래픽 품질을 손으로 한 단계씩 낮춥니다(높음 → 보통 → 가벼움 → 높음). */
+      if (e.key === "q" || e.key === "Q") {
+        tierPinned.current = true;
+        setTier((cur) => QUALITY_ORDER[(QUALITY_ORDER.indexOf(cur) + 1) % QUALITY_ORDER.length]);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -9800,15 +9948,25 @@ function App() {
       Canvas,
       {
         shadows: true,
-        dpr: [1, 2],
-        gl: { antialias: true, powerPreference: "high-performance" },
+        /* 픽셀 배율은 품질 단계가 정합니다. 2 로 두면 4K 화면에서 그릴 픽셀이 4배가 됩니다. */
+        dpr: QUALITY[tier].dpr,
+        gl: {
+          /* 저사양에서는 MSAA 를 끕니다. 픽셀 배율이 1 이라 계단이 조금 보이지만 훨씬 부드럽습니다. */
+          antialias: tier !== "low",
+          powerPreference: "high-performance",
+          stencil: false,
+          depth: true
+        },
         camera: { position: VIEW_STAND.toArray(), fov: 72, near: 0.02, far: 260 },
         onCreated: ({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.45;
+          /* 그림자 맵을 매 프레임 다시 그리지 않습니다. PerfGovernor 가 몇 프레임에 한 번만 갱신합니다. */
+          gl.shadowMap.autoUpdate = false;
+          gl.shadowMap.needsUpdate = true;
           dismissBootOverlay();
         },
-        children: /* @__PURE__ */ jsx(Scene, { sim, focused, onFocusRequest: () => setFocused(true) })
+        children: /* @__PURE__ */ jsx(Scene, { sim, focused, tier, onTierDrop: dropTier, onTierRaise: raiseTier, onFocusRequest: () => setFocused(true) })
       }
     ),
     sim.phase === "arrival" && /* @__PURE__ */ jsx("div", { className: "sg-flash pointer-events-none absolute inset-0 bg-white" }, "flash"),
