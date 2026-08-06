@@ -2578,6 +2578,9 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
 
   window.__SG_LIVE = true;                 // 자체 시계 정지 (main script 에서 확인)
   document.body.classList.add("sg-live");
+  /* 이 화면은 혼자 돌 때를 기준으로 중간 시점(232초)에서 시작합니다.
+     연동으로 열면 첫 상태를 받기 전 잠깐 "완료"가 스쳐 보이므로 0 으로 되돌립니다. */
+  S.t = 0;
 
   var BROKERS = [
     "wss://broker.emqx.io:8084/mqtt",
@@ -2719,16 +2722,23 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   var ESTIMATING = { ko: "예측 중", en: "Estimating", ja: "予測中", zh: "预测中" };
   var PENDING_PHASES = { detect: 1, reported: 1, assigned: 1 };
 
+  var RING_LEN = 282.7;   // 원본 화면의 진행 링 둘레
+
   function postPaint() {
     if (!window.__SG_LIVE) return;
     var el = document.getElementById("eta-clock");
     if (!el) return;
-    if (PENDING_PHASES[phase()]) {
+    var pending = !!PENDING_PHASES[phase()];
+    if (pending) {
       el.textContent = ESTIMATING[S.lang] || ESTIMATING.ko;
       el.classList.add("sg-estimating");
     } else {
       el.classList.remove("sg-estimating");
     }
+    /* 도착 시간을 아직 모르는 단계에서 링이 차오르면 진행률을 아는 것처럼
+       보입니다. 예측 중에는 링을 비워 둡니다. */
+    var bar = document.getElementById("ring-bar");
+    if (bar && pending) bar.style.strokeDashoffset = RING_LEN;
   }
 
   /* 이 화면은 1초마다 스스로 다시 그리므로, 그릴 때마다 위 처리를 덧입힙니다. */
