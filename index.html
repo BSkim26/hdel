@@ -9538,16 +9538,11 @@ function HandBack() {
         /* 손바닥 — 대부분 폰 뒤에 가립니다 */
         /* @__PURE__ */ jsx("rect", { x: 150, y: 520, width: 372, height: 392, rx: 150, fill: HAND.mid }),
         /* 폰 왼쪽으로 걸쳐 보이는 손가락 끝 */
-        ...fingers.map((f, i) => /* @__PURE__ */ jsxs(
-          "g",
+        ...fingers.map((f, i) => /* @__PURE__ */ jsx(
+          "ellipse",
           {
             transform: `rotate(${f.rot} 112 ${f.y})`,
-            children: [
-              /* @__PURE__ */ jsx("ellipse", { cx: 116, cy: f.y + 5, rx: f.rx, ry: f.ry, fill: HAND.dark }),
-              /* @__PURE__ */ jsx("ellipse", { cx: 112, cy: f.y, rx: f.rx, ry: f.ry, fill: HAND.skin }),
-              /* 마디 그림자 */
-              /* @__PURE__ */ jsx("ellipse", { cx: 96, cy: f.y, rx: f.rx * 0.34, ry: f.ry * 0.78, fill: HAND.shade })
-            ]
+            cx: 112, cy: f.y, rx: f.rx, ry: f.ry, fill: HAND.skin
           },
           i
         ))
@@ -9569,14 +9564,6 @@ function HandThumb() {
         /* @__PURE__ */ jsx("rect", {
           x: 386, y: 742, width: 210, height: 92, rx: 46,
           transform: "rotate(-34 480 790)", fill: HAND.mid
-        }),
-        /* @__PURE__ */ jsx("ellipse", {
-          cx: 404, cy: 762, rx: 44, ry: 40,
-          transform: "rotate(-34 404 762)", fill: HAND.skin
-        }),
-        /* @__PURE__ */ jsx("ellipse", {
-          cx: 404, cy: 758, rx: 24, ry: 20,
-          transform: "rotate(-34 404 758)", fill: "#F3CDB2", opacity: 0.55
         })
       ]
     }
