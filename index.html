@@ -9597,8 +9597,14 @@ function PhoneScreen({ room, scale, hand = true }) {
           children: /* @__PURE__ */ jsx("iframe", {
             title: "폰 화면",
             src,
-            className: "pointer-events-auto block border-0",
-            style: { width: PHONE_W, height: PHONE_H, transform: `scale(${scale})`, transformOrigin: "top left" }
+            /* pointerEvents 를 인라인으로 켭니다. 바깥(.sg-peek)이 pointer-events:none
+               이라 이걸 안 켜면 폰 안에서 스크롤도 터치도 안 됩니다.
+               (Tailwind 의 pointer-events-auto 는 이 파일 정적 CSS 에 없습니다) */
+            style: {
+              width: PHONE_W, height: PHONE_H,
+              transform: `scale(${scale})`, transformOrigin: "top left",
+              display: "block", border: 0, pointerEvents: "auto"
+            }
           })
         }),
         /* 엄지는 폰 위에 얹혀야 쥔 것처럼 보입니다 */
