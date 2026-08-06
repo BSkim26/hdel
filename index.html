@@ -9189,7 +9189,7 @@ function initialView() {
 }
 
 function ViewToggle({ view, onChange }) {
-  const label = { "3d": "3D", split: "나란히", monitor: "모니터" };
+  const label = { "3d": "3D", split: "폰 나란히", monitor: "모니터" };
   return /* @__PURE__ */ jsx(
     "div",
     {
@@ -9583,17 +9583,73 @@ function HandThumb() {
   );
 }
 
-function PhonePeek({ open, room }) {
-  const [scale, setScale] = useState(0.55);
+/* 손에 쥔 폰 한 대. QR 로 열리는 화면(mobile.html)을 그대로 담습니다. */
+function PhoneScreen({ room, scale, hand = true }) {
+  const src = "mobile.html?room=" + encodeURIComponent(room || "") + "&peek=1";
+  const layer = {
+    transform: `scale(${scale})`,
+    transformOrigin: "top left",
+    width: PHONE_W,
+    height: PHONE_H
+  };
+  return /* @__PURE__ */ jsxs(
+    "div",
+    {
+      className: "relative",
+      style: { width: PHONE_W * scale, height: PHONE_H * scale },
+      children: [
+        hand && /* @__PURE__ */ jsx("div", { className: "absolute inset-0", style: layer, children: /* @__PURE__ */ jsx(HandBack, {}) }),
+        /* @__PURE__ */ jsx("div", {
+          className: "relative h-full w-full overflow-hidden",
+          style: {
+            borderRadius: 44 * scale,
+            background: "#0b0f12",
+            border: `${Math.max(3, 9 * scale)}px solid #172026`,
+            boxShadow: "0 40px 90px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06) inset"
+          },
+          children: /* @__PURE__ */ jsx("iframe", {
+            title: "폰 화면",
+            src,
+            className: "pointer-events-auto block border-0",
+            style: { width: PHONE_W, height: PHONE_H, transform: `scale(${scale})`, transformOrigin: "top left" }
+          })
+        }),
+        /* 엄지는 폰 위에 얹혀야 쥔 것처럼 보입니다 */
+        hand && /* @__PURE__ */ jsx("div", {
+          className: "pointer-events-none absolute inset-0",
+          style: layer,
+          children: /* @__PURE__ */ jsx(HandThumb, {})
+        })
+      ]
+    }
+  );
+}
+
+/* 남는 높이에 맞춰 폰 크기를 정합니다. */
+function usePhoneScale(ref, ratio, deps) {
+  const [scale, setScale] = useState(0.5);
   useEffect(() => {
     const fit = () => {
-      const h = window.innerHeight;
-      setScale(Math.max(0.3, Math.min(0.78, (h * 0.86) / PHONE_H)));
+      const el = ref.current;
+      const h = el ? el.getBoundingClientRect().height : window.innerHeight;
+      setScale(Math.max(0.24, Math.min(0.9, (h * ratio) / PHONE_H)));
     };
     fit();
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, []);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    if (ro && ref.current) ro.observe(ref.current);
+    return () => {
+      window.removeEventListener("resize", fit);
+      ro?.disconnect();
+    };
+  }, deps || []);
+  return scale;
+}
+
+/* 버튼을 누르면 아래에서 손이 올라옵니다. 엘리베이터 안이 뒤로 보입니다. */
+function PhonePeek({ open, room }) {
+  const boxRef = useRef(null);
+  const scale = usePhoneScale(boxRef, 0.86, []);
 
   /* 닫혀 있을 때는 iframe 을 아예 만들지 않습니다(중계 접속·부하 절약). */
   const [mounted, setMounted] = useState(open);
@@ -9606,58 +9662,70 @@ function PhonePeek({ open, room }) {
   }, [open]);
   if (!mounted) return null;
 
-  const src = "mobile.html?room=" + encodeURIComponent(room || "") + "&peek=1";
-
   return /* @__PURE__ */ jsx(
     "div",
     {
-      className: "sg-peek pointer-events-none absolute inset-y-0 right-0 flex items-end justify-end",
-      style: { zIndex: 68, paddingRight: "clamp(12px, 4vw, 72px)" },
+      ref: boxRef,
+      /* ⚠ 이 파일의 Tailwind CSS 는 "원래 쓰던 클래스만" 정적으로 들어 있습니다.
+         새로 쓰는 클래스(inset-y-0, justify-end 등)는 없으므로 인라인으로 씁니다. */
+      className: "sg-peek pointer-events-none",
+      style: {
+        position: "absolute", top: 0, bottom: 0, right: 0,
+        display: "flex", alignItems: "flex-end", justifyContent: "flex-end",
+        zIndex: 68, paddingRight: "clamp(12px, 4vw, 72px)"
+      },
       "data-open": open ? "1" : "0",
-      children: /* @__PURE__ */ jsxs(
+      children: /* @__PURE__ */ jsx(
         "div",
         {
-          className: "sg-peek-hold relative",
-          style: {
-            width: PHONE_W * scale,
-            height: PHONE_H * scale,
-            transform: `translateY(${open ? "8%" : "108%"}) rotate(${open ? -4 : 2}deg)`
-          },
-          children: [
-            /* @__PURE__ */ jsx("div", {
-              className: "absolute inset-0",
-              style: { transform: `scale(${scale})`, transformOrigin: "top left", width: PHONE_W, height: PHONE_H },
-              children: /* @__PURE__ */ jsx(HandBack, {})
-            }),
-            /* @__PURE__ */ jsx("div", {
-              className: "relative h-full w-full overflow-hidden",
-              style: {
-                borderRadius: 44 * scale,
-                background: "#0b0f12",
-                border: `${Math.max(3, 9 * scale)}px solid #172026`,
-                boxShadow: "0 40px 90px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06) inset"
-              },
-              children: /* @__PURE__ */ jsx("iframe", {
-                title: "폰 화면",
-                src,
-                className: "pointer-events-auto block border-0",
-                style: {
-                  width: PHONE_W,
-                  height: PHONE_H,
-                  transform: `scale(${scale})`,
-                  transformOrigin: "top left"
-                }
-              })
-            }),
-            /* 엄지는 폰 위에 얹혀야 쥔 것처럼 보입니다 */
-            /* @__PURE__ */ jsx("div", {
-              className: "pointer-events-none absolute inset-0",
-              style: { transform: `scale(${scale})`, transformOrigin: "top left", width: PHONE_W, height: PHONE_H },
-              children: /* @__PURE__ */ jsx(HandThumb, {})
-            })
-          ]
+          className: "sg-peek-hold",
+          style: { transform: `translateY(${open ? "8%" : "112%"}) rotate(${open ? -4 : 2}deg)` },
+          children: /* @__PURE__ */ jsx(PhoneScreen, { room, scale })
         }
       )
+    }
+  );
+}
+
+/* 나란히 보기: 왼쪽 3D, 오른쪽에 QR 로 열리는 폰 화면 그대로 */
+function SplitPhone({ room }) {
+  const boxRef = useRef(null);
+  const scale = usePhoneScale(boxRef, 0.82, []);
+  return /* @__PURE__ */ jsxs(
+    "div",
+    {
+      style: {
+        position: "absolute", top: 0, bottom: 0, right: 0,
+        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+        gap: 12, padding: "18px 14px",
+        zIndex: 60,
+        width: "44%",
+        minWidth: 320,
+        background: "rgba(3,10,14,.92)",
+        borderLeft: "1px solid rgba(185,208,208,.18)",
+        backgroundImage: "radial-gradient(ellipse at 50% 40%, #0d1a22 0%, #05090C 74%)"
+      },
+      children: [
+        /* @__PURE__ */ jsxs("div", {
+          style: {
+            display: "flex", alignItems: "center", gap: 6, flex: "0 0 auto",
+            padding: "6px 12px", borderRadius: 999, fontSize: 11, fontWeight: 700,
+            background: "rgba(0,171,79,.16)", color: DS.green300
+          },
+          children: [
+            /* @__PURE__ */ jsx(Smartphone, { size: 13 }),
+            "QR 을 찍은 사람이 보는 화면"
+          ]
+        }),
+        /* @__PURE__ */ jsx("div", {
+          ref: boxRef,
+          style: {
+            display: "flex", alignItems: "center", justifyContent: "center",
+            flex: "1 1 auto", minHeight: 0, width: "100%"
+          },
+          children: /* @__PURE__ */ jsx(PhoneScreen, { room, scale })
+        })
+      ]
     }
   );
 }
@@ -10044,7 +10112,9 @@ function App() {
     ),
     /* 같은 페이지 안의 모니터 화면. 3D 와 같은 sim 을 그대로 쓰므로
        따로 맞출 것 없이 항상 같은 상태입니다. */
-    view !== "3d" && /* @__PURE__ */ jsx(BigDisplay, { sim, view, onView: setView, t }, "bigdisplay"),
+    /* 나란히 = 3D + QR 로 열리는 폰 화면 · 모니터 = 엘리베이터 안 디스플레이 */
+    view === "split" && !isViewer && /* @__PURE__ */ jsx(SplitPhone, { room: net?.room }, "splitphone"),
+    view === "monitor" && /* @__PURE__ */ jsx(BigDisplay, { sim, view, onView: setView, t }, "bigdisplay"),
     /* 모니터 전용 보기에서는 패널이 화면을 꽉 채우므로 토글을 아래 조작 줄에 둡니다.
        나란히 보기에서는 패널 위쪽이 비어 있어 여기에 띄웁니다. */
     view === "split" && /* @__PURE__ */ jsx(
