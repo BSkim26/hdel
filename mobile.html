@@ -479,6 +479,10 @@ body.sg-live #btn-demo{display:none}
 /* 정상 연결 중에는 화면을 가리지 않도록 숨깁니다. 상태는 위쪽 "상황실" 칸에 뜹니다. */
 #sg-live-pill.hide{opacity:0;visibility:hidden;transition:opacity .4s}
 
+/* 기사 배정 전 "예측 중" — 시간 숫자보다 길어서 글자를 줄입니다 */
+#eta-clock.sg-estimating{font-size:.52em;letter-spacing:.01em;font-weight:700;
+  color:var(--muted,#B9D0D0)}
+
 /* 아직 갇히지 않았을 때 구조 화면을 덮는 안내 */
 #sg-idle{position:fixed;inset:0;z-index:9000;display:none;
   align-items:center;justify-content:center;padding:28px;
@@ -2703,6 +2707,34 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     idle.classList.toggle("on", !!on);
   }
   paintIdle(true);        // 첫 상태를 받기 전에는 갇힘 화면을 감춰 둡니다
+
+  /* ── 기사 배정 전에는 도착 시간을 못 박지 않습니다 ──────────────
+     접수·배정 단계에서는 아직 어느 기사가 어디서 오는지 정해지지 않아
+     남은 시간을 숫자로 보여 주면 틀린 약속이 됩니다. 기사가 출발한
+     뒤(enroute)부터 실제 시간을 보여 줍니다. */
+  var ESTIMATING = { ko: "예측 중", en: "Estimating", ja: "予測中", zh: "预测中" };
+  var PENDING_PHASES = { detect: 1, reported: 1, assigned: 1 };
+
+  function postPaint() {
+    if (!window.__SG_LIVE) return;
+    var el = document.getElementById("eta-clock");
+    if (!el) return;
+    if (PENDING_PHASES[phase()]) {
+      el.textContent = ESTIMATING[S.lang] || ESTIMATING.ko;
+      el.classList.add("sg-estimating");
+    } else {
+      el.classList.remove("sg-estimating");
+    }
+  }
+
+  /* 이 화면은 1초마다 스스로 다시 그리므로, 그릴 때마다 위 처리를 덧입힙니다. */
+  if (typeof window.tick === "function") {
+    var _tick = window.tick;
+    window.tick = function (dt) {
+      _tick(dt);
+      try { postPaint(); } catch (e) {}
+    };
+  }
 
   var lastRx = 0;
   function apply(st) {
