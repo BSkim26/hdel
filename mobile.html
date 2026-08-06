@@ -215,7 +215,10 @@ main{flex:1;padding:4px 14px calc(var(--tab-h) + env(safe-area-inset-bottom) + 9
 #tabbar{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:460px;bottom:0;z-index:38;
   height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
   display:grid;grid-template-columns:repeat(4,1fr);
-  background:rgba(11,34,48,.97);backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+  /* backdrop-filter 를 쓰지 않습니다. 배경이 97% 불투명해서 흐림은 어차피 안 보이는데,
+     화면에 고정된 채로 뒤가 계속 스크롤되면 폰이 매 프레임 뒷배경을 다시 읽어 흐리게 만듭니다.
+     스크롤이 걸리는 제일 흔한 원인입니다. */
+  background:rgb(12,34,48);border-top:1px solid var(--line)}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   font-size:10px;font-weight:700;color:var(--faint);transition:.2s;position:relative}
 .tab svg{width:20px;height:20px}
@@ -474,9 +477,10 @@ body.sg-live #btn-demo{display:none}
   bottom:calc(var(--tab-h,64px) + 10px + env(safe-area-inset-bottom,0px));
   z-index:9999; display:flex; align-items:center; gap:7px;
   padding:6px 12px; border-radius:999px; font-size:11.5px; font-weight:700;
-  background:rgba(8,26,36,.92); color:var(--muted,#B9D0D0);
+  /* 화면에 고정된 요소에 backdrop-filter 를 쓰면 뒤가 스크롤될 때마다
+     폰이 뒷배경을 다시 읽어 흐리게 만듭니다. 배경이 92% 불투명이라 안 보이는 값입니다. */
+  background:rgb(10,27,37); color:var(--muted,#B9D0D0);
   border:1px solid var(--line2,rgba(185,208,208,.28));
-  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
   box-shadow:0 6px 24px rgba(0,0,0,.45); pointer-events:none;
   max-width:calc(100vw - 32px);
 }
@@ -2589,9 +2593,6 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
 
   window.__SG_LIVE = true;                 // 자체 시계 정지 (main script 에서 확인)
   document.body.classList.add("sg-live");
-  /* 이 화면은 혼자 돌 때를 기준으로 중간 시점(232초)에서 시작합니다.
-     연동으로 열면 첫 상태를 받기 전 잠깐 "완료"가 스쳐 보이므로 0 으로 되돌립니다. */
-  S.t = 0;
 
   var BROKERS = [
     "wss://broker.emqx.io:8084/mqtt",
@@ -2713,7 +2714,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   idle.id = "sg-idle";
   idle.innerHTML =
     '<div class="sg-idle-card">' +
-      '<div class="sg-idle-mark">H-ERO</div>' +
+      '<div class="sg-idle-mark">SAFE-GUIDE AI</div>' +
       '<div class="sg-idle-dot"><i></i></div>' +
       '<h2></h2><p></p>' +
     "</div>";
@@ -2726,30 +2727,23 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   }
   paintIdle(true);        // 첫 상태를 받기 전에는 갇힘 화면을 감춰 둡니다
 
-  /* ── 기사가 실제로 출발하기 전에는 도착 시간을 못 박지 않습니다 ──
-     감지·접수·배정 단계에서는 아직 기사가 어디서 얼마나 걸려 오는지
-     모르니, 남은 시간을 숫자로 보여 주면 틀린 약속이 됩니다.
-     기사 이동이 시작되는 순간부터 실제 시간과 진행 링을 보여 줍니다. */
+  /* ── 기사 배정 전에는 도착 시간을 못 박지 않습니다 ──────────────
+     접수·배정 단계에서는 아직 어느 기사가 어디서 오는지 정해지지 않아
+     남은 시간을 숫자로 보여 주면 틀린 약속이 됩니다. 기사가 출발한
+     뒤(enroute)부터 실제 시간을 보여 줍니다. */
   var ESTIMATING = { ko: "예측 중", en: "Estimating", ja: "予測中", zh: "预测中" };
   var PENDING_PHASES = { detect: 1, reported: 1, assigned: 1 };
-
-  var RING_LEN = 282.7;   // 원본 화면의 진행 링 둘레
 
   function postPaint() {
     if (!window.__SG_LIVE) return;
     var el = document.getElementById("eta-clock");
     if (!el) return;
-    var pending = !!PENDING_PHASES[phase()];
-    if (pending) {
+    if (PENDING_PHASES[phase()]) {
       el.textContent = ESTIMATING[S.lang] || ESTIMATING.ko;
       el.classList.add("sg-estimating");
     } else {
       el.classList.remove("sg-estimating");
     }
-    /* 도착 시간을 아직 모르는 단계에서 링이 차오르면 진행률을 아는 것처럼
-       보입니다. 예측 중에는 링을 비워 둡니다. */
-    var bar = document.getElementById("ring-bar");
-    if (bar && pending) bar.style.strokeDashoffset = RING_LEN;
   }
 
   /* 이 화면은 1초마다 스스로 다시 그리므로, 그릴 때마다 위 처리를 덧입힙니다. */
