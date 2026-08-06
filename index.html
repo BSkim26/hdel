@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>SAFE-GUIDE AI · 엘리베이터 고립 시뮬레이터</title>
+<title>H-ERO · 엘리베이터 고립 시뮬레이터</title>
 <meta name="description" content="엘리베이터 고립 상황에서 승객을 안심시키는 AI 스마트 디스플레이 3D 시뮬레이션" />
 
 <!-- Pretendard (선택 사항: 불러오지 못해도 시스템 폰트로 자동 대체됩니다)
@@ -309,7 +309,7 @@ img,video{max-width:100%;height:auto}
 <div id="root"></div>
 
 <div id="boot">
-  <div class="mark">SAFE-GUIDE AI</div>
+  <div class="mark">H-ERO</div>
   <div class="bar"><i></i></div>
   <div class="msg">구조 지원 시스템을 초기화하고 있습니다…</div>
 </div>
@@ -4638,7 +4638,7 @@ window.__SG_PHOTO_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
   var root = document.getElementById("root");
   root.innerHTML =
     '<div class="sgp-wrap">' +
-      '<div class="sgp-kicker">SAFE-GUIDE AI</div>' +
+      '<div class="sgp-kicker">H-ERO</div>' +
       '<h1 class="sgp-title">2026\uB144 \uD558\uBC18\uAE30 \uD604\uB300\uCC28\uADF8\uB8F9<br />\uC2E0\uC785\uB9E4\uB2C8\uC800 \uC218\uB8CC\uC2DD</h1>' +
       '<div class="sgp-frame"><img src="' + window.__SG_PHOTO_SRC + '" alt="\uC218\uB8CC\uC2DD \uB2E8\uCCB4\uC0AC\uC9C4" /></div>' +
       '<p class="sgp-cap">Starting the Hyundai Journey</p>' +
@@ -5415,7 +5415,7 @@ const I18N = {
       qrBtn: "QR 크게 보기",
       qrOverlay: "폰 카메라로 QR을 비추면 아래 문구가 뜹니다",
       startTitle: "어떤 상황을 볼까요?",
-      startBody: "SAFE-GUIDE AI 디스플레이는 평소에도 계속 일합니다.\n두 가지 상황을 골라서 비교해 보세요.",
+      startBody: "H-ERO 디스플레이는 평소에도 계속 일합니다.\n두 가지 상황을 골라서 비교해 보세요.",
       startSafeTitle: "고장이 나지 않을 때",
       startSafeDesc: "정상 운행 중인 엘리베이터.\n운행 정보 · 아파트 소식 · 날씨 · 뉴스 · 광고를\n모니터로 계속 보여줍니다.",
       startSafeBtn: "정상 운행 체험하기",
@@ -5621,7 +5621,7 @@ const I18N = {
       qrBtn: "Show big QR",
       qrOverlay: "Point your phone camera at the QR to see the message",
       startTitle: "Which situation would you like to see?",
-      startBody: "The SAFE-GUIDE AI display works every day, not only in emergencies.\nPick a scenario and compare the two.",
+      startBody: "The H-ERO display works every day, not only in emergencies.\nPick a scenario and compare the two.",
       startSafeTitle: "When nothing breaks down",
       startSafeDesc: "A normally running elevator.\nRide info, building notices, weather, news and ads\nkeep playing on the monitor.",
       startSafeBtn: "Try normal operation",
@@ -5827,7 +5827,7 @@ Mind the step and come out slowly.`,
       qrBtn: "QRを大きく",
       qrOverlay: "スマホのカメラでQRを読み取るとメッセージが表示されます",
       startTitle: "どの状況をご覧になりますか？",
-      startBody: "SAFE-GUIDE AI ディスプレイは普段から働いています。\n2つの状況を選んで見比べてください。",
+      startBody: "H-ERO ディスプレイは普段から働いています。\n2つの状況を選んで見比べてください。",
       startSafeTitle: "故障しないとき",
       startSafeDesc: "通常運転中のエレベーター。\n運行情報・お知らせ・天気・ニュース・広告を\nモニターに流し続けます。",
       startSafeBtn: "通常運転を体験する",
@@ -6033,7 +6033,7 @@ Mind the step and come out slowly.`,
       qrBtn: "放大二维码",
       qrOverlay: "用手机相机扫码即可看到下面的文字",
       startTitle: "想看哪种情况？",
-      startBody: "SAFE-GUIDE AI 显示屏平时也一直在工作。\n请选择两种情况进行对比。",
+      startBody: "H-ERO 显示屏平时也一直在工作。\n请选择两种情况进行对比。",
       startSafeTitle: "没有发生故障时",
       startSafeDesc: "正常运行的电梯。\n运行信息 · 小区公告 · 天气 · 新闻 · 广告\n持续显示在屏幕上。",
       startSafeBtn: "体验正常运行",
@@ -8897,7 +8897,7 @@ function BreathingBody({ t, breath, line }) {
 function BootSequence({ t }) {
   return /* @__PURE__ */ jsxs("div", { className: "flex h-full flex-col items-center justify-center gap-4", style: { background: "#020406" }, children: [
     /* @__PURE__ */ jsx(CiMark, { height: 20 }),
-    /* @__PURE__ */ jsx("p", { className: "text-[12px] font-extrabold tracking-[0.22em]", style: { color: DS.white }, children: "SAFE-GUIDE AI" }),
+    /* @__PURE__ */ jsx("p", { className: "text-[12px] font-extrabold tracking-[0.22em]", style: { color: DS.white }, children: "H-ERO" }),
     /* @__PURE__ */ jsx("div", { className: "h-[3px] w-[180px] overflow-hidden rounded-full", style: { background: "rgba(185,208,208,.18)" }, children: /* @__PURE__ */ jsx("div", { className: "sg-boot h-full rounded-full", style: { background: DS.green500 } }) }),
     /* @__PURE__ */ jsx("p", { className: "text-[11px]", style: { color: DS.petrol300 }, children: t.ui.booting })
   ] });
@@ -9105,7 +9105,7 @@ function ModePicker({ t, onPick }) {
             {
               className: "sg-pick-in rounded-full px-3 py-1 text-[11px] font-bold tracking-[0.12em]",
               style: { background: "rgba(0,171,79,.16)", color: DS.green300, border: "1px solid rgba(0,171,79,.4)" },
-              children: "SAFE-GUIDE AI"
+              children: "H-ERO"
             }
           ),
           /* @__PURE__ */ jsx(
