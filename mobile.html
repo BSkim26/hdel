@@ -2572,6 +2572,10 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   var room = String(params.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
   if (!room) return;                       // 혼자 시연 모드 유지
 
+  /* peek=1 : 발표자 화면 안에서 "폰 화면 보기"로 띄운 경우.
+     관람객 수에 자기 자신이 잡히면 안 되므로 접속 알림을 보내지 않습니다. */
+  var PEEK = params.get("peek") === "1";
+
   window.__SG_LIVE = true;                 // 자체 시계 정지 (main script 에서 확인)
   document.body.classList.add("sg-live");
 
@@ -2825,7 +2829,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   }
 
   function hello() {
-    if (!client) return;
+    if (!client || PEEK) return;
     try {
       client.publish(T_HELLO, JSON.stringify({ kind: "hello", from: selfId, who: selfId, at: Date.now() }), { qos: 0 });
     } catch (e) {}
