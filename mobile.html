@@ -2749,8 +2749,10 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     }
     paintIdle(st.phase === "normal");
 
-    // 발표자가 "지연"을 누른 만큼 도착 예정을 늦춥니다.
-    S.delay = (st.delayCount || 0) * 90;
+    /* 발표자가 "지연"을 누른 만큼 도착 예정을 늦춥니다.
+       이 화면 원래 시연값(90초)이 아니라 발표자 쪽 값(30초)을 써야
+       양쪽 남은 시간이 같습니다. */
+    S.delay = (st.delayCount || 0) * SIM.DELAY;
 
     var t = Math.round(mapT(st));
     var back = t < S.t;                 // 발표자가 리셋/되감기 한 경우
